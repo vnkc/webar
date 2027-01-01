@@ -43,15 +43,6 @@
       animation: scanline 2.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
     }
 
-    @keyframes popIn {
-      0% { opacity: 0; transform: scale(0.85); }
-      100% { opacity: 1; transform: scale(1); }
-    }
-
-    .animate-pop-in {
-      animation: popIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-
     .a-enter-vr, .mindar-ui-overlay {
       display: none !important;
     }
@@ -116,7 +107,7 @@
       </button>
     </div>
 
-    <!-- 中央掃描瞄準框 (偵測到目標後隱藏) -->
+    <!-- 中央掃描瞄準框 -->
     <div id="scanning-reticle" class="relative w-64 h-64 sm:w-72 sm:h-72 mx-auto my-auto transition-opacity duration-300">
       <div class="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-indigo-400 rounded-tl-xl"></div>
       <div class="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-indigo-400 rounded-tr-xl"></div>
@@ -131,17 +122,19 @@
       </div>
     </div>
 
-    <!-- 【核心升級】鎖定目標後彈出並固定顯示的影片播放器（不再因鏡頭移開而消失） -->
-    <div id="video-player-container" class="hidden fixed inset-0 z-20 flex items-center justify-center p-6 pointer-events-none">
-      <div class="relative w-full max-w-sm rounded-3xl overflow-hidden shadow-[0_0_50px_rgba(79,70,229,0.5)] border-2 border-indigo-400/60 bg-black pointer-events-auto animate-pop-in">
+    <!-- 【核心修正】改用 opacity-0 scale-90 取代 hidden (display:none)，確保手機瀏覽器能正常預載與硬體解碼影片畫面！ -->
+    <div id="video-player-container" class="opacity-0 scale-90 pointer-events-none transition-all duration-300 fixed inset-0 z-20 flex items-center justify-center p-6">
+      <div class="relative w-full max-w-sm rounded-3xl overflow-hidden shadow-[0_0_50px_rgba(79,70,229,0.5)] border-2 border-indigo-400/60 bg-slate-900">
         <video 
           id="ar-video" 
           src="./video.mp4" 
           preload="auto" 
           loop 
+          muted
           playsinline 
           webkit-playsinline 
-          class="w-full h-auto max-h-[68vh] object-contain block mx-auto"
+          controls
+          class="w-full h-auto max-h-[66vh] object-contain block mx-auto"
         ></video>
       </div>
     </div>
@@ -149,8 +142,8 @@
     <!-- 底部控制按鈕列 -->
     <div class="flex items-center justify-center gap-3 pointer-events-auto mb-2 z-30">
       <button id="mute-btn" class="flex items-center gap-2 bg-slate-900/85 backdrop-blur-md border border-white/15 px-4 py-3 rounded-full text-sm font-medium text-white hover:bg-slate-800 active:scale-95 transition shadow-xl">
-        <span id="mute-icon">🔊</span>
-        <span id="mute-text">聲音已開啟</span>
+        <span id="mute-icon">🔇</span>
+        <span id="mute-text">點擊開啟聲音</span>
       </button>
 
       <button id="replay-btn" class="p-3 bg-slate-900/85 backdrop-blur-md border border-white/15 rounded-full text-white hover:bg-slate-800 active:scale-95 transition shadow-xl" title="重新播放">
@@ -159,7 +152,6 @@
         </svg>
       </button>
 
-      <!-- 關閉影片並重新掃描按鈕 -->
       <button id="rescan-btn" class="hidden flex items-center gap-1.5 bg-indigo-600/90 hover:bg-indigo-500 backdrop-blur-md border border-indigo-400/30 px-4 py-3 rounded-full text-sm font-medium text-white active:scale-95 transition shadow-xl">
         <span>重新掃描</span>
       </button>
@@ -170,7 +162,7 @@
   <div id="error-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6">
     <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl">
       <div class="w-12 h-12 rounded-full bg-red-500/20 text-red-400 flex items-center justify-center mx-auto mb-4 text-xl">⚠️</div>
-      <h3 class="text-lg font-bold text-white mb-2">啟動發生問題</h3>
+      <h3 class="text-lg font-bold text-white mb-2">發生問題</h3>
       <p id="error-message" class="text-sm text-slate-300 mb-3 leading-relaxed"></p>
       <p id="error-detail" class="text-xs text-amber-300 bg-slate-900/90 p-2.5 rounded-lg mb-5 font-mono break-all text-left"></p>
       <button id="close-error-btn" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-xl font-semibold text-sm transition">我知道了</button>
@@ -189,8 +181,6 @@
     device-orientation-permission-ui="enabled: false"
   >
     <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
-
-    <!-- 目標影像錨點 (用來觸發掃描成功事件) -->
     <a-entity id="target-entity" mindar-image-target="targetIndex: 0"></a-entity>
   </a-scene>
 
@@ -222,14 +212,25 @@
       const errorDetail = document.getElementById('error-detail');
       const closeErrorBtn = document.getElementById('close-error-btn');
 
-      let isVideoLocked = false; // 標記影片是否已鎖定顯示
+      let isVideoLocked = false;
       let validVideoUrl = null;
+      let hasVideoCodecError = false;
 
       closeErrorBtn.addEventListener('click', () => {
         errorModal.classList.add('hidden');
       });
 
-      // 自動偵測 GitHub 上可能的影片檔名（解決大小寫不一致問題）
+      // 監聽影片解碼錯誤（例如 H.265 編碼瀏覽器不支援）
+      arVideo.addEventListener('error', () => {
+        hasVideoCodecError = true;
+        const errCode = arVideo.error ? arVideo.error.code : '未知';
+        console.error('影片載入或編碼錯誤, code:', errCode);
+        if (isVideoLocked) {
+          statusText.textContent = '❌ 影片編碼格式不支援 (請轉為 H.264 MP4)';
+        }
+      });
+
+      // 自動偵測 GitHub 上的影片檔
       const possibleVideoNames = ['./video.mp4', './video.MP4', './Video.mp4', './Video.MP4', './video.mp4.mp4'];
       for (const url of possibleVideoNames) {
         try {
@@ -242,9 +243,7 @@
             videoCheckBadge.className = 'text-xs px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300';
             break;
           }
-        } catch (e) {
-          // 忽略單一檔案檢查錯誤
-        }
+        } catch (e) {}
       }
 
       if (!validVideoUrl) {
@@ -258,11 +257,21 @@
         errorModal.classList.remove('hidden');
       }
 
+      function showVideoBox() {
+        videoPlayerContainer.classList.remove('opacity-0', 'scale-90', 'pointer-events-none');
+        videoPlayerContainer.classList.add('opacity-100', 'scale-100', 'pointer-events-auto');
+      }
+
+      function hideVideoBox() {
+        videoPlayerContainer.classList.add('opacity-0', 'scale-90', 'pointer-events-none');
+        videoPlayerContainer.classList.remove('opacity-100', 'scale-100', 'pointer-events-auto');
+      }
+
       // 點擊「開啟相機開始掃描」按鈕
       startArBtn.addEventListener('click', async () => {
         if (!validVideoUrl) {
           showError(
-            '在您的 GitHub 專案中找不到 video.mp4 檔案！請確認已將影片檔上傳至與 index.html 同一層資料夾，並命名為 video.mp4（注意檔案大小需小於 25MB）。',
+            '在您的 GitHub 專案中找不到 video.mp4 檔案！',
             { name: '404 Not Found', message: '找不到 ./video.mp4' }
           );
           return;
@@ -271,26 +280,7 @@
         startArBtn.disabled = true;
         startArBtn.innerHTML = `<span>正在啟動相機...</span>`;
 
-        // 1. 藉由點擊手勢預先解鎖影片播放權限
-        try {
-          arVideo.muted = false;
-          await arVideo.play();
-          arVideo.pause();
-          arVideo.currentTime = 0;
-        } catch (videoErr) {
-          console.warn('有聲預載受阻，改用靜音預載:', videoErr);
-          try {
-            arVideo.muted = true;
-            updateMuteUI();
-            await arVideo.play();
-            arVideo.pause();
-            arVideo.currentTime = 0;
-          } catch (e) {
-            console.warn('靜音預載失敗:', e);
-          }
-        }
-
-        // 2. 啟動 MindAR 與相機
+        // 啟動 MindAR 與相機
         try {
           if (!sceneEl.hasLoaded) {
             await new Promise(resolve => sceneEl.addEventListener('loaded', resolve, { once: true }));
@@ -302,6 +292,14 @@
           startScreen.classList.add('hidden');
           arUiLayer.classList.remove('hidden');
 
+          // 在 arUiLayer 顯示（非 display:none）後，用靜音模式預先觸發一次播放並暫停，完成硬體解碼暖機
+          arVideo.muted = true;
+          updateMuteUI();
+          arVideo.play().then(() => {
+            arVideo.pause();
+            arVideo.currentTime = 0;
+          }).catch(e => console.warn('預載暖機:', e));
+
         } catch (err) {
           console.error('AR 啟動失敗:', err);
           startArBtn.disabled = false;
@@ -310,40 +308,39 @@
         }
       });
 
-      // =====================================================================
       // 偵測到目標圖片 -> 鎖定顯示影片，不再消失！
-      // =====================================================================
       targetEntity.addEventListener('targetFound', () => {
-        if (isVideoLocked) return; // 若已經鎖定顯示中，就不重複觸發
+        if (isVideoLocked) return;
 
         isVideoLocked = true;
         statusDot.classList.remove('bg-amber-400', 'animate-pulse');
         statusDot.classList.add('bg-emerald-400');
-        statusText.textContent = '已喚醒影片！持續播放中';
         
-        // 隱藏掃描框，顯示固定影片容器與「重新掃描」按鈕
         scanningReticle.classList.add('hidden');
-        videoPlayerContainer.classList.remove('hidden');
+        showVideoBox();
         rescanBtn.classList.remove('hidden');
 
-        arVideo.play().catch(e => {
-          arVideo.muted = true;
-          updateMuteUI();
-          arVideo.play().catch(err => {
-            statusText.textContent = '影片播放受阻，請點擊下方重播鈕';
-          });
+        if (hasVideoCodecError) {
+          statusText.textContent = '❌ 影片編碼格式不支援 (請轉 H.264 MP4)';
+          return;
+        }
+
+        // 先嘗試直接播放（預設靜音最容易通過 Android Chrome 自動播放政策）
+        arVideo.play().then(() => {
+          statusText.textContent = '已喚醒影片！播放中（可點下方開聲音）';
+        }).catch(err => {
+          console.warn('自動播放受阻:', err);
+          statusText.textContent = '請點擊影片中央的播放鍵 ▶';
         });
       });
 
-      // 注意：故意移除 targetLost 的隱藏邏輯，讓影片出現後就持續留在畫面上不再消失！
-
-      // 點擊「重新掃描」按鈕，手動關閉影片並回到掃描狀態
+      // 點擊「重新掃描」按鈕
       rescanBtn.addEventListener('click', () => {
         isVideoLocked = false;
         arVideo.pause();
         arVideo.currentTime = 0;
         
-        videoPlayerContainer.classList.add('hidden');
+        hideVideoBox();
         rescanBtn.classList.add('hidden');
         scanningReticle.classList.remove('hidden');
 
@@ -355,7 +352,7 @@
       function updateMuteUI() {
         if (arVideo.muted) {
           muteIcon.textContent = '🔇';
-          muteText.textContent = '已靜音 (點擊開啟)';
+          muteText.textContent = '點擊開啟聲音';
         } else {
           muteIcon.textContent = '🔊';
           muteText.textContent = '聲音已開啟';
@@ -365,11 +362,18 @@
       muteBtn.addEventListener('click', () => {
         arVideo.muted = !arVideo.muted;
         updateMuteUI();
+        if (!arVideo.muted && arVideo.paused) {
+          arVideo.play();
+        }
       });
 
       replayBtn.addEventListener('click', () => {
         arVideo.currentTime = 0;
-        arVideo.play();
+        arVideo.play().then(() => {
+          statusText.textContent = '影片播放中';
+        }).catch(e => {
+          showError('瀏覽器無法播放此影片，這通常是因為影片編碼為 H.265 (HEVC)，請將影片轉檔為標準 H.264 MP4 後重新上傳。', e);
+        });
       });
 
       backBtn.addEventListener('click', () => {
