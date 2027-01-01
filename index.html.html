@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>WebAR 影像辨識擴增影片體驗</title>
+  
+  <!-- 引入 Tailwind CSS 以打造現代化響應式 UI -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- 引入 Google Fonts (Noto Sans TC & Inter) -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- 引入 A-Frame 與 MindAR 影像追蹤核心庫 -->
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      margin: 0;
+      overflow: hidden; /* 防止 AR 畫面出現捲動條 */
+      background-color: #0f172a;
+    }
+
+    /* 確保 A-Frame 畫布填滿整個視窗 */
+    .a-canvas {
+      width: 100% !important;
+      height: 100% !important;
+      position: absolute !important;
+      top: 0;
+      left: 0;
+      z-index: 1;
+    }
+
+    /* 掃描框動畫效果 */
+    @keyframes scanline {
+      0% { top: 0%; opacity: 0; }
+      10% { opacity: 1; }
+      90% { opacity: 1; }
+      100% { top: 100%; opacity: 0; }
+    }
+
+    .animate-scan {
+      animation: scanline 2.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+
+    /* 隱藏 A-Frame 預設的 VR 按鈕與載入提示，改用自訂 UI */
+    .a-enter-vr, .mindar-ui-overlay {
+      display: none !important;
+    }
+  </style>
+</head>
+<body class="text-white select-none">
+
+  <!-- =====================================================================
+       1. 啟動引導遮罩畫面 (解決手機瀏覽器自動播放限制 & 引導授權相機)
+       ===================================================================== -->
+  <div id="start-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-between bg-slate-900/95 backdrop-blur-md p-6 overflow-y-auto">
+    
+    <!-- 頂部標題區 -->
+    <div class="w-full max-w-md text-center mt-4">
+      <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 mb-4 shadow-lg">
+        <!-- 相機掃描圖示 SVG -->
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      </div>
+      <h1 class="text-2xl font-bold tracking-tight text-white">WebAR 影像擴增實境</h1>
+      <p class="text-slate-400 text-sm mt-2">無需下載 App，開啟相機掃描指定圖片即可喚醒動態影片</p>
+    </div>
+
+    <!-- 中間：測試圖卡預覽與操作步驟 -->
+    <div class="w-full max-w-md bg-slate-800/80 border border-slate-700/80 rounded-2xl p-5 my-6 shadow-xl">
+      <div class="flex items-center justify-between mb-3">
+        <span class="text-xs font-semibold uppercase tracking-wider text-indigo-400 bg-indigo-500/10 px-2.5 py-1 rounded-full">預設測試圖卡</span>
+        <button id="toggle-guide-btn" class="text-xs text-slate-300 underline hover:text-white transition">如何替換成我的圖片？</button>
+      </div>
+      
+      <!-- 預設範例圖片 (使用者可用手機掃描此圖測試) -->
+      <div class="relative rounded-xl overflow-hidden bg-slate-950 border border-slate-700 flex items-center justify-center p-2">
+        <img 
+          src="https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/examples/image-tracking/assets/card-example/card.png" 
+          alt="預設 AR 測試圖卡" 
+          class="max-h-44 object-contain rounded-lg"
+          onerror="this.src='https://placehold.co/400x250/1e293b/94a3b8?text=AR+Target+Image'"
+        />
+      </div>
+      <p class="text-xs text-slate-400 mt-3 text-center">
+        💡 提示：點擊下方按鈕啟動後，將手機鏡頭對準上方這張範例圖卡，即可看到影片浮現！
+      </p>
+
+      <!-- 可展開的替換教學區塊 -->
+      <div id="custom-guide" class="hidden mt-4 pt-4 border-t border-slate-700 text-xs text-slate-300 space-y-2">
+        <p class="font-semibold text-white">🛠️ 上傳至您的空間後，替換素材只需 2 步驟：</p>
+        <ol class="list-decimal list-inside space-y-1.5 text-slate-400">
+          <li>前往 <a href="https://hiukim.github.io/mind-ar-js-doc/tools/compile" target="_blank" class="text-indigo-400 underline">MindAR 線上編譯器</a>，上傳您的目標圖片，下載產生出來的 <code class="text-slate-200 bg-slate-900 px-1 rounded">targets.mind</code> 檔案。</li>
+          <li>將 <code class="text-slate-200 bg-slate-900 px-1 rounded">targets.mind</code> 與您的影片 <code class="text-slate-200 bg-slate-900 px-1 rounded">video.mp4</code> 上傳到網頁空間，並修改本程式碼中的 <code class="text-indigo-300">imageTargetSrc</code> 與 <code class="text-indigo-300">&lt;video src="..."&gt;</code> 路徑即可。</li>
+        </ol>
+      </div>
+    </div>
+
+    <!-- 底部啟動按鈕與權限說明 -->
+    <div class="w-full max-w-md mb-4 space-y-3">
+      <button id="start-ar-btn" class="w-full py-4 px-6 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.98] text-white font-bold rounded-2xl shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 text-lg cursor-pointer">
+        <span>開啟相機開始掃描</span>
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 20 20" fill="currentColor">
+          <path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd" />
+        </svg>
+      </button>
+      <p class="text-[11px] text-center text-slate-500">
+        ※ 瀏覽器將會請求「相機」使用權限，請務必點選「允許」，並確保網址為 HTTPS 安全連線。
+      </p>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       2. AR 掃描中狀態 UI 層 (浮動在相機畫面上方)
+       ===================================================================== -->
+  <div id="ar-ui-layer" class="hidden fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-5">
+    
+    <!-- 頂部狀態列 -->
+    <div class="flex items-center justify-between pointer-events-auto">
+      <div id="status-badge" class="flex items-center gap-2 bg-slate-900/75 backdrop-blur-md border border-white/10 px-4 py-2 rounded-full text-sm font-medium shadow-lg">
+        <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+        <span id="status-text">正在尋找目標影像...</span>
+      </div>
+
+      <!-- 返回說明頁按鈕 -->
+      <button id="back-btn" class="p-2.5 bg-slate-900/75 backdrop-blur-md border border-white/10 rounded-full text-slate-300 hover:text-white active:scale-95 transition shadow-lg" title="查看說明與圖卡">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- 中央掃描瞄準框 (偵測到目標時會自動隱藏) -->
+    <div id="scanning-reticle" class="relative w-64 h-64 sm:w-72 sm:h-72 mx-auto my-auto transition-opacity duration-300">
+      <!-- 四個角落的邊框 -->
+      <div class="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-indigo-400 rounded-tl-xl"></div>
+      <div class="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-indigo-400 rounded-tr-xl"></div>
+      <div class="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-indigo-400 rounded-bl-xl"></div>
+      <div class="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-indigo-400 rounded-br-xl"></div>
+      
+      <!-- 掃描光線 -->
+      <div class="absolute left-2 right-2 h-0.5 bg-gradient-to-r from-transparent via-indigo-400 to-transparent shadow-[0_0_8px_#818cf8] animate-scan"></div>
+      
+      <div class="absolute -bottom-10 left-0 right-0 text-center">
+        <span class="text-xs bg-slate-900/70 backdrop-blur-sm px-3 py-1 rounded-full text-slate-200 border border-white/10">
+          請將目標圖片置於框內
+        </span>
+      </div>
+    </div>
+
+    <!-- 底部控制按鈕列 (影片控制) -->
+    <div class="flex items-center justify-center gap-4 pointer-events-auto mb-2">
+      <!-- 靜音/開啟聲音切換鈕 -->
+      <button id="mute-btn" class="flex items-center gap-2 bg-slate-900/80 backdrop-blur-md border border-white/15 px-5 py-3 rounded-full text-sm font-medium text-white hover:bg-slate-800 active:scale-95 transition shadow-xl">
+        <span id="mute-icon">🔊</span>
+        <span id="mute-text">聲音已開啟</span>
+      </button>
+
+      <!-- 重新播放鈕 -->
+      <button id="replay-btn" class="p-3 bg-slate-900/80 backdrop-blur-md border border-white/15 rounded-full text-white hover:bg-slate-800 active:scale-95 transition shadow-xl" title="重新播放影片">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- 自訂錯誤提示框 (取代 alert) -->
+  <div id="error-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6">
+    <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl">
+      <div class="w-12 h-12 rounded-full bg-red-500/20 text-red-400 flex items-center justify-center mx-auto mb-4 text-xl">⚠️</div>
+      <h3 class="text-lg font-bold text-white mb-2">無法啟動相機</h3>
+      <p id="error-message" class="text-sm text-slate-300 mb-6">請確認您已允許瀏覽器存取相機，且網頁是透過 HTTPS 安全連線開啟。</p>
+      <button id="close-error-btn" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-xl font-semibold text-sm transition">我知道了</button>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       3. A-Frame + MindAR 核心 3D 場景區
+       ===================================================================== -->
+  <!-- 
+    【替換指南】：
+    將下方的 imageTargetSrc 替換成您自己編譯好的 .mind 檔案網址，例如：
+    mindar-image="imageTargetSrc: ./assets/targets.mind; autoStart: false; uiLoading: no; uiError: no; uiScanning: no;"
+  -->
+  <a-scene 
+    id="ar-scene"
+    mindar-image="imageTargetSrc: https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/examples/image-tracking/assets/card-example/card.mind; autoStart: false; uiLoading: no; uiError: no; uiScanning: no; filterMinCF: 0.0001; filterBeta: 0.001;" 
+    color-space="sRGB" 
+    renderer="colorManagement: true, physicallyCorrectLights" 
+    vr-mode-ui="enabled: false" 
+    device-orientation-permission-ui="enabled: false"
+  >
+    <!-- 資源預載區 -->
+    <a-assets>
+      <!-- 
+        【替換指南】：
+        將下方的 src 替換成您要擴增播放的 MP4 影片網址，例如：
+        src="./assets/my-video.mp4"
+        注意：playsinline 與 webkit-playsinline 是 iOS Safari 內嵌播放的關鍵屬性！
+      -->
+      <video 
+        id="ar-video" 
+        src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4" 
+        preload="auto" 
+        loop="true" 
+        playsinline 
+        webkit-playsinline 
+        crossorigin="anonymous"
+      ></video>
+    </a-assets>
+
+    <!-- AR 相機 -->
+    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+    <!-- 目標影像錨點 (targetIndex: 0 代表 .mind 檔中的第一張圖片) -->
+    <a-entity id="target-entity" mindar-image-target="targetIndex: 0">
+      <!-- 
+        擴增出來的影片平面 (a-video)
+        width="1" 代表寬度與目標圖片等寬；
+        height="0.5625" 為 16:9 比例 (1 / 16 * 9 = 0.5625)，您可依實際影片比例調整高度！
+        position="0 0 0.01" 稍微浮在圖片表面 0.01 單位，避免破圖閃爍
+      -->
+      <a-video 
+        id="ar-video-plane"
+        src="#ar-video" 
+        width="1" 
+        height="0.5625" 
+        position="0 0 0.01" 
+        rotation="0 0 0"
+      ></a-video>
+    </a-entity>
+  </a-scene>
+
+  <!-- =====================================================================
+       4. 互動邏輯與事件控制腳本
+       ===================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // 取得 DOM 元素
+      const sceneEl = document.getElementById('ar-scene');
+      const startScreen = document.getElementById('start-screen');
+      const startArBtn = document.getElementById('start-ar-btn');
+      const arUiLayer = document.getElementById('ar-ui-layer');
+      const targetEntity = document.getElementById('target-entity');
+      const arVideo = document.getElementById('ar-video');
+      const arVideoPlane = document.getElementById('ar-video-plane');
+      
+      // 狀態指示與控制按鈕
+      const statusDot = document.getElementById('status-dot');
+      const statusText = document.getElementById('status-text');
+      const scanningReticle = document.getElementById('scanning-reticle');
+      const muteBtn = document.getElementById('mute-btn');
+      const muteIcon = document.getElementById('mute-icon');
+      const muteText = document.getElementById('mute-text');
+      const replayBtn = document.getElementById('replay-btn');
+      const backBtn = document.getElementById('back-btn');
+      const toggleGuideBtn = document.getElementById('toggle-guide-btn');
+      const customGuide = document.getElementById('custom-guide');
+      const errorModal = document.getElementById('error-modal');
+      const errorMessage = document.getElementById('error-message');
+      const closeErrorBtn = document.getElementById('close-error-btn');
+
+      let isTargetFound = false;
+      let isArStarted = false;
+
+      // 展開/收合替換教學
+      toggleGuideBtn.addEventListener('click', () => {
+        customGuide.classList.toggle('hidden');
+      });
+
+      // 關閉錯誤視窗
+      closeErrorBtn.addEventListener('click', () => {
+        errorModal.classList.add('hidden');
+      });
+
+      // 自動根據影片真實長寬比調整 AR 平面高度
+      arVideo.addEventListener('loadedmetadata', () => {
+        if (arVideo.videoWidth && arVideo.videoHeight) {
+          const aspectRatio = arVideo.videoHeight / arVideo.videoWidth;
+          arVideoPlane.setAttribute('height', aspectRatio.toFixed(4));
+        }
+      });
+
+      // 點擊「開啟相機開始掃描」按鈕
+      startArBtn.addEventListener('click', async () => {
+        startArBtn.disabled = true;
+        startArBtn.innerHTML = `<span>正在啟動相機...</span>`;
+
+        try {
+          // 1. 藉由使用者的點擊手勢，預先解鎖影片播放權限 (解決 iOS Safari 限制)
+          arVideo.muted = false;
+          await arVideo.play();
+          arVideo.pause();
+          arVideo.currentTime = 0;
+
+          // 2. 取得 MindAR 系統實例並啟動相機追蹤
+          const arSystem = sceneEl.systems['mindar-image-system'];
+          await arSystem.start();
+
+          // 3. 切換介面顯示
+          isArStarted = true;
+          startScreen.classList.add('hidden');
+          arUiLayer.classList.remove('hidden');
+
+        } catch (err) {
+          console.error('AR 啟動失敗:', err);
+          startArBtn.disabled = false;
+          startArBtn.innerHTML = `<span>開啟相機開始掃描</span>`;
+          
+          // 顯示友善錯誤提示
+          if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+            errorMessage.textContent = '您拒絕了相機權限。請至瀏覽器設定中開啟此網站的相機權限，並重新整理頁面。';
+          } else if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+            errorMessage.textContent = '安全性限制：WebAR 必須在 HTTPS 加密網址下才能開啟相機，請確認您的網站已啟用 SSL (HTTPS)。';
+          } else {
+            errorMessage.textContent = '相機啟動發生錯誤，請確認沒有其他應用程式正在佔用相機，或嘗試使用 Chrome / Safari 開啟。';
+          }
+          errorModal.classList.remove('hidden');
+        }
+      });
+
+      // 監聽 AR 引擎錯誤事件
+      sceneEl.addEventListener('arError', (event) => {
+        console.error('MindAR 引擎錯誤:', event);
+        errorMessage.textContent = 'AR 辨識引擎載入失敗，請檢查網路連線或 .mind 特徵檔案路徑是否正確。';
+        errorModal.classList.remove('hidden');
+      });
+
+      // =====================================================================
+      // 核心事件：當鏡頭「偵測到」目標圖片時
+      // =====================================================================
+      targetEntity.addEventListener('targetFound', () => {
+        isTargetFound = true;
+        
+        // 更新 UI 狀態為已鎖定
+        statusDot.classList.remove('bg-amber-400', 'animate-pulse');
+        statusDot.classList.add('bg-emerald-400');
+        statusText.textContent = '已鎖定目標！影片播放中';
+        
+        // 隱藏中央掃描瞄準框，讓畫面更乾淨
+        scanningReticle.classList.add('opacity-0');
+
+        // 播放擴增影片
+        arVideo.play().catch(e => {
+          // 若因某些瀏覽器政策導致有聲自動播放被擋，則自動轉為靜音播放確保畫面正常出現
+          console.warn('自動播放受阻，切換為靜音播放:', e);
+          arVideo.muted = true;
+          updateMuteUI();
+          arVideo.play();
+        });
+      });
+
+      // =====================================================================
+      // 核心事件：當鏡頭「移開」目標圖片時
+      // =====================================================================
+      targetEntity.addEventListener('targetLost', () => {
+        isTargetFound = false;
+
+        // 更新 UI 狀態為尋找中
+        statusDot.classList.remove('bg-emerald-400');
+        statusDot.classList.add('bg-amber-400', 'animate-pulse');
+        statusText.textContent = '影像已移開，請重新對準目標';
+
+        // 重新顯示掃描瞄準框
+        scanningReticle.classList.remove('opacity-0');
+
+        // 暫停影片播放
+        arVideo.pause();
+      });
+
+      // 靜音 / 取消靜音切換按鈕
+      function updateMuteUI() {
+        if (arVideo.muted) {
+          muteIcon.textContent = '🔇';
+          muteText.textContent = '已靜音 (點擊開啟)';
+        } else {
+          muteIcon.textContent = '🔊';
+          muteText.textContent = '聲音已開啟';
+        }
+      }
+
+      muteBtn.addEventListener('click', () => {
+        arVideo.muted = !arVideo.muted;
+        updateMuteUI();
+      });
+
+      // 重新播放按鈕
+      replayBtn.addEventListener('click', () => {
+        arVideo.currentTime = 0;
+        if (isTargetFound) {
+          arVideo.play();
+        }
+      });
+
+      // 返回說明頁按鈕
+      backBtn.addEventListener('click', () => {
+        arVideo.pause();
+        startScreen.classList.remove('hidden');
+        arUiLayer.classList.add('hidden');
+        startArBtn.disabled = false;
+        startArBtn.innerHTML = `<span>繼續掃描</span>`;
+      });
+    });
+  </script>
+</body>
+</html>
