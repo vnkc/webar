@@ -43,6 +43,15 @@
       animation: scanline 2.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
     }
 
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.85); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    .animate-pop-in {
+      animation: popIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
     .a-enter-vr, .mindar-ui-overlay {
       display: none !important;
     }
@@ -68,12 +77,13 @@
 
     <div class="w-full max-w-md bg-slate-800/80 border border-slate-700/80 rounded-2xl p-5 my-6 shadow-xl">
       <div class="flex items-center justify-between mb-3">
-        <span class="text-xs font-semibold uppercase tracking-wider text-indigo-400 bg-indigo-500/10 px-2.5 py-1 rounded-full">操作說明</span>
-        <span id="video-check-badge" class="text-xs px-2.5 py-1 rounded-full bg-slate-700 text-slate-300">檢查影片中...</span>
+        <span class="text-xs font-semibold uppercase tracking-wider text-indigo-400 bg-indigo-500/10 px-2.5 py-1 rounded-full">檔案連線狀態</span>
+        <span id="video-check-badge" class="text-xs px-2.5 py-1 rounded-full bg-slate-700 text-slate-300">檢查檔案中...</span>
       </div>
       
-      <p class="text-sm text-slate-300 text-center py-3">
-        點擊下方按鈕開啟相機後，將鏡頭對準目標海報，影片就會直接浮現在畫面上播放！
+      <p class="text-sm text-slate-300 text-center py-3 leading-relaxed">
+        點擊下方按鈕開啟相機後，將鏡頭對準目標海報。<br>
+        <span class="text-indigo-300 font-medium">掃描成功後影片將會固定顯示在畫面上播放，不會消失！</span>
       </p>
     </div>
 
@@ -88,25 +98,25 @@
   </div>
 
   <!-- =====================================================================
-       2. AR 掃描中狀態 UI 層
+       2. AR 掃描中狀態 UI 層 & 鎖定後持續播放的影片容器
        ===================================================================== -->
   <div id="ar-ui-layer" class="hidden fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-5">
     
     <!-- 頂部狀態列 -->
-    <div class="flex items-center justify-between pointer-events-auto">
-      <div id="status-badge" class="flex items-center gap-2 bg-slate-900/75 backdrop-blur-md border border-white/10 px-4 py-2 rounded-full text-sm font-medium shadow-lg">
+    <div class="flex items-center justify-between pointer-events-auto z-30">
+      <div id="status-badge" class="flex items-center gap-2 bg-slate-900/80 backdrop-blur-md border border-white/15 px-4 py-2 rounded-full text-sm font-medium shadow-lg">
         <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
-        <span id="status-text">正在尋找目標影像...</span>
+        <span id="status-text">正在尋找目標海報...</span>
       </div>
 
-      <button id="back-btn" class="p-2.5 bg-slate-900/75 backdrop-blur-md border border-white/10 rounded-full text-slate-300 hover:text-white active:scale-95 transition shadow-lg" title="返回">
+      <button id="back-btn" class="p-2.5 bg-slate-900/80 backdrop-blur-md border border-white/15 rounded-full text-slate-300 hover:text-white active:scale-95 transition shadow-lg" title="返回">
         <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
       </button>
     </div>
 
-    <!-- 中央掃描瞄準框 -->
+    <!-- 中央掃描瞄準框 (偵測到目標後隱藏) -->
     <div id="scanning-reticle" class="relative w-64 h-64 sm:w-72 sm:h-72 mx-auto my-auto transition-opacity duration-300">
       <div class="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-indigo-400 rounded-tl-xl"></div>
       <div class="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-indigo-400 rounded-tr-xl"></div>
@@ -115,23 +125,43 @@
       <div class="absolute left-2 right-2 h-0.5 bg-gradient-to-r from-transparent via-indigo-400 to-transparent shadow-[0_0_8px_#818cf8] animate-scan"></div>
       
       <div class="absolute -bottom-10 left-0 right-0 text-center">
-        <span class="text-xs bg-slate-900/70 backdrop-blur-sm px-3 py-1 rounded-full text-slate-200 border border-white/10">
+        <span class="text-xs bg-slate-900/75 backdrop-blur-sm px-3 py-1 rounded-full text-slate-200 border border-white/10">
           請將目標海報置於框內
         </span>
       </div>
     </div>
 
+    <!-- 【核心升級】鎖定目標後彈出並固定顯示的影片播放器（不再因鏡頭移開而消失） -->
+    <div id="video-player-container" class="hidden fixed inset-0 z-20 flex items-center justify-center p-6 pointer-events-none">
+      <div class="relative w-full max-w-sm rounded-3xl overflow-hidden shadow-[0_0_50px_rgba(79,70,229,0.5)] border-2 border-indigo-400/60 bg-black pointer-events-auto animate-pop-in">
+        <video 
+          id="ar-video" 
+          src="./video.mp4" 
+          preload="auto" 
+          loop 
+          playsinline 
+          webkit-playsinline 
+          class="w-full h-auto max-h-[68vh] object-contain block mx-auto"
+        ></video>
+      </div>
+    </div>
+
     <!-- 底部控制按鈕列 -->
-    <div class="flex items-center justify-center gap-3 pointer-events-auto mb-2">
-      <button id="mute-btn" class="flex items-center gap-2 bg-slate-900/80 backdrop-blur-md border border-white/15 px-4 py-3 rounded-full text-sm font-medium text-white hover:bg-slate-800 active:scale-95 transition shadow-xl">
+    <div class="flex items-center justify-center gap-3 pointer-events-auto mb-2 z-30">
+      <button id="mute-btn" class="flex items-center gap-2 bg-slate-900/85 backdrop-blur-md border border-white/15 px-4 py-3 rounded-full text-sm font-medium text-white hover:bg-slate-800 active:scale-95 transition shadow-xl">
         <span id="mute-icon">🔊</span>
         <span id="mute-text">聲音已開啟</span>
       </button>
 
-      <button id="replay-btn" class="p-3 bg-slate-900/80 backdrop-blur-md border border-white/15 rounded-full text-white hover:bg-slate-800 active:scale-95 transition shadow-xl" title="重新播放">
+      <button id="replay-btn" class="p-3 bg-slate-900/85 backdrop-blur-md border border-white/15 rounded-full text-white hover:bg-slate-800 active:scale-95 transition shadow-xl" title="重新播放">
         <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
         </svg>
+      </button>
+
+      <!-- 關閉影片並重新掃描按鈕 -->
+      <button id="rescan-btn" class="hidden flex items-center gap-1.5 bg-indigo-600/90 hover:bg-indigo-500 backdrop-blur-md border border-indigo-400/30 px-4 py-3 rounded-full text-sm font-medium text-white active:scale-95 transition shadow-xl">
+        <span>重新掃描</span>
       </button>
     </div>
   </div>
@@ -148,7 +178,7 @@
   </div>
 
   <!-- =====================================================================
-       3. A-Frame + MindAR 核心 3D 場景區
+       3. A-Frame + MindAR 核心影像追蹤場景區
        ===================================================================== -->
   <a-scene 
     id="ar-scene"
@@ -158,33 +188,10 @@
     vr-mode-ui="enabled: false" 
     device-orientation-permission-ui="enabled: false"
   >
-    <a-assets>
-      <!-- 預設嘗試讀取 ./video.mp4，下方 JS 會自動偵測大小寫並強制刷新貼圖 -->
-      <video 
-        id="ar-video" 
-        src="./video.mp4" 
-        preload="auto" 
-        loop="true" 
-        playsinline 
-        webkit-playsinline 
-        crossorigin="anonymous"
-      ></video>
-    </a-assets>
-
     <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
-    <!-- 目標影像錨點 -->
-    <a-entity id="target-entity" mindar-image-target="targetIndex: 0">
-      <!-- 使用 a-plane 搭配 shader="flat" 確保影片顏色鮮豔不受光影變暗，且不會出現全黑材質問題 -->
-      <a-plane 
-        id="ar-video-plane"
-        material="shader: flat; src: #ar-video; side: double;"
-        width="1" 
-        height="0.5625" 
-        position="0 0 0.01" 
-        rotation="0 0 0"
-      ></a-plane>
-    </a-entity>
+    <!-- 目標影像錨點 (用來觸發掃描成功事件) -->
+    <a-entity id="target-entity" mindar-image-target="targetIndex: 0"></a-entity>
   </a-scene>
 
   <!-- =====================================================================
@@ -198,7 +205,7 @@
       const arUiLayer = document.getElementById('ar-ui-layer');
       const targetEntity = document.getElementById('target-entity');
       const arVideo = document.getElementById('ar-video');
-      const arVideoPlane = document.getElementById('ar-video-plane');
+      const videoPlayerContainer = document.getElementById('video-player-container');
       
       const statusDot = document.getElementById('status-dot');
       const statusText = document.getElementById('status-text');
@@ -207,6 +214,7 @@
       const muteIcon = document.getElementById('mute-icon');
       const muteText = document.getElementById('mute-text');
       const replayBtn = document.getElementById('replay-btn');
+      const rescanBtn = document.getElementById('rescan-btn');
       const backBtn = document.getElementById('back-btn');
       const videoCheckBadge = document.getElementById('video-check-badge');
       const errorModal = document.getElementById('error-modal');
@@ -214,7 +222,7 @@
       const errorDetail = document.getElementById('error-detail');
       const closeErrorBtn = document.getElementById('close-error-btn');
 
-      let isTargetFound = false;
+      let isVideoLocked = false; // 標記影片是否已鎖定顯示
       let validVideoUrl = null;
 
       closeErrorBtn.addEventListener('click', () => {
@@ -230,7 +238,7 @@
             validVideoUrl = url;
             arVideo.src = url;
             arVideo.load();
-            videoCheckBadge.textContent = '✅ 已偵測到影片檔';
+            videoCheckBadge.textContent = '✅ 已偵測到影片檔 (' + url.replace('./', '') + ')';
             videoCheckBadge.className = 'text-xs px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300';
             break;
           }
@@ -243,22 +251,6 @@
         videoCheckBadge.textContent = '❌ 尚未上傳 video.mp4';
         videoCheckBadge.className = 'text-xs px-2.5 py-1 rounded-full bg-red-500/20 text-red-300';
       }
-
-      // 影片載入 metadata 後自動調整長寬比例，並強制更新 3D 貼圖
-      arVideo.addEventListener('loadedmetadata', () => {
-        if (arVideo.videoWidth && arVideo.videoHeight) {
-          const aspectRatio = arVideo.videoHeight / arVideo.videoWidth;
-          arVideoPlane.setAttribute('height', aspectRatio.toFixed(4));
-        }
-      });
-
-      arVideo.addEventListener('loadeddata', () => {
-        // 強制刷新 Three.js 影片材質，防止黑畫面
-        const mesh = arVideoPlane.getObject3D('mesh');
-        if (mesh && mesh.material && mesh.material.map) {
-          mesh.material.map.needsUpdate = true;
-        }
-      });
 
       function showError(friendlyMsg, rawError) {
         errorMessage.textContent = friendlyMsg;
@@ -318,37 +310,46 @@
         }
       });
 
-      // 偵測到目標圖片
+      // =====================================================================
+      // 偵測到目標圖片 -> 鎖定顯示影片，不再消失！
+      // =====================================================================
       targetEntity.addEventListener('targetFound', () => {
-        isTargetFound = true;
+        if (isVideoLocked) return; // 若已經鎖定顯示中，就不重複觸發
+
+        isVideoLocked = true;
         statusDot.classList.remove('bg-amber-400', 'animate-pulse');
         statusDot.classList.add('bg-emerald-400');
-        statusText.textContent = '已鎖定目標！影片播放中';
-        scanningReticle.classList.add('opacity-0');
-
-        // 確保材質更新並播放
-        const mesh = arVideoPlane.getObject3D('mesh');
-        if (mesh && mesh.material && mesh.material.map) {
-          mesh.material.map.needsUpdate = true;
-        }
+        statusText.textContent = '已喚醒影片！持續播放中';
+        
+        // 隱藏掃描框，顯示固定影片容器與「重新掃描」按鈕
+        scanningReticle.classList.add('hidden');
+        videoPlayerContainer.classList.remove('hidden');
+        rescanBtn.classList.remove('hidden');
 
         arVideo.play().catch(e => {
           arVideo.muted = true;
           updateMuteUI();
           arVideo.play().catch(err => {
-            statusText.textContent = '影片格式不支援 (請轉為 H.264 MP4)';
+            statusText.textContent = '影片播放受阻，請點擊下方重播鈕';
           });
         });
       });
 
-      // 鏡頭移開目標圖片
-      targetEntity.addEventListener('targetLost', () => {
-        isTargetFound = false;
+      // 注意：故意移除 targetLost 的隱藏邏輯，讓影片出現後就持續留在畫面上不再消失！
+
+      // 點擊「重新掃描」按鈕，手動關閉影片並回到掃描狀態
+      rescanBtn.addEventListener('click', () => {
+        isVideoLocked = false;
+        arVideo.pause();
+        arVideo.currentTime = 0;
+        
+        videoPlayerContainer.classList.add('hidden');
+        rescanBtn.classList.add('hidden');
+        scanningReticle.classList.remove('hidden');
+
         statusDot.classList.remove('bg-emerald-400');
         statusDot.classList.add('bg-amber-400', 'animate-pulse');
-        statusText.textContent = '影像已移開，請重新對準海報';
-        scanningReticle.classList.remove('opacity-0');
-        arVideo.pause();
+        statusText.textContent = '正在尋找目標海報...';
       });
 
       function updateMuteUI() {
@@ -368,9 +369,7 @@
 
       replayBtn.addEventListener('click', () => {
         arVideo.currentTime = 0;
-        if (isTargetFound) {
-          arVideo.play();
-        }
+        arVideo.play();
       });
 
       backBtn.addEventListener('click', () => {
