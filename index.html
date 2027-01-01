@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>WebAR 影像辨識擴增影片體驗</title>
   
-  <!-- 引入 Tailwind CSS 以打造現代化響應式 UI -->
+  <!-- 引入 Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   
-  <!-- 引入 Google Fonts (Noto Sans TC & Inter) -->
+  <!-- 引入 Google Fonts -->
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 
   <!-- 引入 A-Frame 與 MindAR 影像追蹤核心庫 -->
@@ -19,11 +19,10 @@
     body {
       font-family: 'Inter', 'Noto Sans TC', sans-serif;
       margin: 0;
-      overflow: hidden; /* 防止 AR 畫面出現捲動條 */
+      overflow: hidden;
       background-color: #0f172a;
     }
 
-    /* 確保 A-Frame 畫布填滿整個視窗 */
     .a-canvas {
       width: 100% !important;
       height: 100% !important;
@@ -33,7 +32,6 @@
       z-index: 1;
     }
 
-    /* 掃描框動畫效果 */
     @keyframes scanline {
       0% { top: 0%; opacity: 0; }
       10% { opacity: 1; }
@@ -45,7 +43,6 @@
       animation: scanline 2.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
     }
 
-    /* 隱藏 A-Frame 預設的 VR 按鈕與載入提示，改用自訂 UI */
     .a-enter-vr, .mindar-ui-overlay {
       display: none !important;
     }
@@ -54,46 +51,32 @@
 <body class="text-white select-none">
 
   <!-- =====================================================================
-       1. 啟動引導遮罩畫面 (解決手機瀏覽器自動播放限制 & 引導授權相機)
+       1. 啟動引導遮罩畫面
        ===================================================================== -->
   <div id="start-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-between bg-slate-900/95 backdrop-blur-md p-6 overflow-y-auto">
     
-    <!-- 頂部標題區 -->
     <div class="w-full max-w-md text-center mt-4">
       <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 mb-4 shadow-lg">
-        <!-- 相機掃描圖示 SVG -->
         <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
         </svg>
       </div>
       <h1 class="text-2xl font-bold tracking-tight text-white">WebAR 影像擴增實境</h1>
-      <p class="text-slate-400 text-sm mt-2">無需下載 App，開啟相機掃描指定圖片即可喚醒動態影片</p>
+      <p class="text-slate-400 text-sm mt-2">開啟相機掃描指定海報，即可觀看動態介紹影片</p>
     </div>
 
-    <!-- 中間：測試圖卡預覽與操作步驟 -->
     <div class="w-full max-w-md bg-slate-800/80 border border-slate-700/80 rounded-2xl p-5 my-6 shadow-xl">
       <div class="flex items-center justify-between mb-3">
-        <span class="text-xs font-semibold uppercase tracking-wider text-indigo-400 bg-indigo-500/10 px-2.5 py-1 rounded-full">掃描說明</span>
-        <button id="toggle-guide-btn" class="text-xs text-slate-300 underline hover:text-white transition">檔案檢查清單</button>
+        <span class="text-xs font-semibold uppercase tracking-wider text-indigo-400 bg-indigo-500/10 px-2.5 py-1 rounded-full">操作說明</span>
+        <span id="video-check-badge" class="text-xs px-2.5 py-1 rounded-full bg-slate-700 text-slate-300">檢查影片中...</span>
       </div>
       
-      <p class="text-sm text-slate-300 text-center py-4">
-        點擊下方按鈕開啟相機後，請將手機鏡頭對準您的目標圖片（海報／圖卡），影片即會自動浮現！
+      <p class="text-sm text-slate-300 text-center py-3">
+        點擊下方按鈕開啟相機後，將鏡頭對準目標海報，影片就會直接浮現在畫面上播放！
       </p>
-
-      <!-- 可展開的檔案檢查區塊 -->
-      <div id="custom-guide" class="hidden mt-3 pt-3 border-t border-slate-700 text-xs text-slate-300 space-y-2">
-        <p class="font-semibold text-white">📋 請確認 GitHub 專案根目錄包含以下 3 個檔案（大小寫需完全一致）：</p>
-        <ul class="list-disc list-inside space-y-1 text-slate-400">
-          <li><code class="text-indigo-300">index.html</code>（本網頁檔）</li>
-          <li><code class="text-indigo-300">targets.mind</code>（圖片特徵檔）</li>
-          <li><code class="text-indigo-300">video.mp4</code>（擴增影片檔，建議 H.264 編碼）</li>
-        </ul>
-      </div>
     </div>
 
-    <!-- 底部啟動按鈕與權限說明 -->
     <div class="w-full max-w-md mb-4 space-y-3">
       <button id="start-ar-btn" class="w-full py-4 px-6 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.98] text-white font-bold rounded-2xl shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 text-lg cursor-pointer">
         <span>開啟相機開始掃描</span>
@@ -101,14 +84,11 @@
           <path fill-rule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clip-rule="evenodd" />
         </svg>
       </button>
-      <p class="text-[11px] text-center text-slate-500">
-        ※ 瀏覽器將會請求「相機」使用權限，請務必點選「允許」。
-      </p>
     </div>
   </div>
 
   <!-- =====================================================================
-       2. AR 掃描中狀態 UI 層 (浮動在相機畫面上方)
+       2. AR 掃描中狀態 UI 層
        ===================================================================== -->
   <div id="ar-ui-layer" class="hidden fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-5">
     
@@ -119,15 +99,14 @@
         <span id="status-text">正在尋找目標影像...</span>
       </div>
 
-      <!-- 返回說明頁按鈕 -->
-      <button id="back-btn" class="p-2.5 bg-slate-900/75 backdrop-blur-md border border-white/10 rounded-full text-slate-300 hover:text-white active:scale-95 transition shadow-lg" title="查看說明">
+      <button id="back-btn" class="p-2.5 bg-slate-900/75 backdrop-blur-md border border-white/10 rounded-full text-slate-300 hover:text-white active:scale-95 transition shadow-lg" title="返回">
         <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
       </button>
     </div>
 
-    <!-- 中央掃描瞄準框 (偵測到目標時會自動隱藏) -->
+    <!-- 中央掃描瞄準框 -->
     <div id="scanning-reticle" class="relative w-64 h-64 sm:w-72 sm:h-72 mx-auto my-auto transition-opacity duration-300">
       <div class="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-indigo-400 rounded-tl-xl"></div>
       <div class="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-indigo-400 rounded-tr-xl"></div>
@@ -137,19 +116,19 @@
       
       <div class="absolute -bottom-10 left-0 right-0 text-center">
         <span class="text-xs bg-slate-900/70 backdrop-blur-sm px-3 py-1 rounded-full text-slate-200 border border-white/10">
-          請將目標圖片置於框內
+          請將目標海報置於框內
         </span>
       </div>
     </div>
 
-    <!-- 底部控制按鈕列 (影片控制) -->
-    <div class="flex items-center justify-center gap-4 pointer-events-auto mb-2">
-      <button id="mute-btn" class="flex items-center gap-2 bg-slate-900/80 backdrop-blur-md border border-white/15 px-5 py-3 rounded-full text-sm font-medium text-white hover:bg-slate-800 active:scale-95 transition shadow-xl">
+    <!-- 底部控制按鈕列 -->
+    <div class="flex items-center justify-center gap-3 pointer-events-auto mb-2">
+      <button id="mute-btn" class="flex items-center gap-2 bg-slate-900/80 backdrop-blur-md border border-white/15 px-4 py-3 rounded-full text-sm font-medium text-white hover:bg-slate-800 active:scale-95 transition shadow-xl">
         <span id="mute-icon">🔊</span>
         <span id="mute-text">聲音已開啟</span>
       </button>
 
-      <button id="replay-btn" class="p-3 bg-slate-900/80 backdrop-blur-md border border-white/15 rounded-full text-white hover:bg-slate-800 active:scale-95 transition shadow-xl" title="重新播放影片">
+      <button id="replay-btn" class="p-3 bg-slate-900/80 backdrop-blur-md border border-white/15 rounded-full text-white hover:bg-slate-800 active:scale-95 transition shadow-xl" title="重新播放">
         <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
         </svg>
@@ -157,12 +136,12 @@
     </div>
   </div>
 
-  <!-- 自訂錯誤提示框 (顯示具體診斷資訊) -->
+  <!-- 自訂錯誤提示框 -->
   <div id="error-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6">
     <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl">
       <div class="w-12 h-12 rounded-full bg-red-500/20 text-red-400 flex items-center justify-center mx-auto mb-4 text-xl">⚠️</div>
       <h3 class="text-lg font-bold text-white mb-2">啟動發生問題</h3>
-      <p id="error-message" class="text-sm text-slate-300 mb-3 leading-relaxed">請確認權限與檔案設定。</p>
+      <p id="error-message" class="text-sm text-slate-300 mb-3 leading-relaxed"></p>
       <p id="error-detail" class="text-xs text-amber-300 bg-slate-900/90 p-2.5 rounded-lg mb-5 font-mono break-all text-left"></p>
       <button id="close-error-btn" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-xl font-semibold text-sm transition">我知道了</button>
     </div>
@@ -180,6 +159,7 @@
     device-orientation-permission-ui="enabled: false"
   >
     <a-assets>
+      <!-- 預設嘗試讀取 ./video.mp4，下方 JS 會自動偵測大小寫並強制刷新貼圖 -->
       <video 
         id="ar-video" 
         src="./video.mp4" 
@@ -193,15 +173,17 @@
 
     <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
+    <!-- 目標影像錨點 -->
     <a-entity id="target-entity" mindar-image-target="targetIndex: 0">
-      <a-video 
+      <!-- 使用 a-plane 搭配 shader="flat" 確保影片顏色鮮豔不受光影變暗，且不會出現全黑材質問題 -->
+      <a-plane 
         id="ar-video-plane"
-        src="#ar-video" 
+        material="shader: flat; src: #ar-video; side: double;"
         width="1" 
         height="0.5625" 
         position="0 0 0.01" 
         rotation="0 0 0"
-      ></a-video>
+      ></a-plane>
     </a-entity>
   </a-scene>
 
@@ -209,7 +191,7 @@
        4. 互動邏輯與事件控制腳本
        ===================================================================== -->
   <script>
-    document.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('DOMContentLoaded', async () => {
       const sceneEl = document.getElementById('ar-scene');
       const startScreen = document.getElementById('start-screen');
       const startArBtn = document.getElementById('start-ar-btn');
@@ -226,23 +208,43 @@
       const muteText = document.getElementById('mute-text');
       const replayBtn = document.getElementById('replay-btn');
       const backBtn = document.getElementById('back-btn');
-      const toggleGuideBtn = document.getElementById('toggle-guide-btn');
-      const customGuide = document.getElementById('custom-guide');
+      const videoCheckBadge = document.getElementById('video-check-badge');
       const errorModal = document.getElementById('error-modal');
       const errorMessage = document.getElementById('error-message');
       const errorDetail = document.getElementById('error-detail');
       const closeErrorBtn = document.getElementById('close-error-btn');
 
       let isTargetFound = false;
-
-      toggleGuideBtn.addEventListener('click', () => {
-        customGuide.classList.toggle('hidden');
-      });
+      let validVideoUrl = null;
 
       closeErrorBtn.addEventListener('click', () => {
         errorModal.classList.add('hidden');
       });
 
+      // 自動偵測 GitHub 上可能的影片檔名（解決大小寫不一致問題）
+      const possibleVideoNames = ['./video.mp4', './video.MP4', './Video.mp4', './Video.MP4', './video.mp4.mp4'];
+      for (const url of possibleVideoNames) {
+        try {
+          const res = await fetch(url, { method: 'HEAD' });
+          if (res.ok) {
+            validVideoUrl = url;
+            arVideo.src = url;
+            arVideo.load();
+            videoCheckBadge.textContent = '✅ 已偵測到影片檔';
+            videoCheckBadge.className = 'text-xs px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300';
+            break;
+          }
+        } catch (e) {
+          // 忽略單一檔案檢查錯誤
+        }
+      }
+
+      if (!validVideoUrl) {
+        videoCheckBadge.textContent = '❌ 尚未上傳 video.mp4';
+        videoCheckBadge.className = 'text-xs px-2.5 py-1 rounded-full bg-red-500/20 text-red-300';
+      }
+
+      // 影片載入 metadata 後自動調整長寬比例，並強制更新 3D 貼圖
       arVideo.addEventListener('loadedmetadata', () => {
         if (arVideo.videoWidth && arVideo.videoHeight) {
           const aspectRatio = arVideo.videoHeight / arVideo.videoWidth;
@@ -250,7 +252,14 @@
         }
       });
 
-      // 顯示錯誤的輔助函式
+      arVideo.addEventListener('loadeddata', () => {
+        // 強制刷新 Three.js 影片材質，防止黑畫面
+        const mesh = arVideoPlane.getObject3D('mesh');
+        if (mesh && mesh.material && mesh.material.map) {
+          mesh.material.map.needsUpdate = true;
+        }
+      });
+
       function showError(friendlyMsg, rawError) {
         errorMessage.textContent = friendlyMsg;
         errorDetail.textContent = '技術細節: ' + (rawError ? (rawError.name + ': ' + rawError.message) : '未知錯誤');
@@ -259,34 +268,45 @@
 
       // 點擊「開啟相機開始掃描」按鈕
       startArBtn.addEventListener('click', async () => {
+        if (!validVideoUrl) {
+          showError(
+            '在您的 GitHub 專案中找不到 video.mp4 檔案！請確認已將影片檔上傳至與 index.html 同一層資料夾，並命名為 video.mp4（注意檔案大小需小於 25MB）。',
+            { name: '404 Not Found', message: '找不到 ./video.mp4' }
+          );
+          return;
+        }
+
         startArBtn.disabled = true;
         startArBtn.innerHTML = `<span>正在啟動相機...</span>`;
 
-        // 1. 獨立嘗試解鎖影片（即使 video.mp4 尚未上傳或失敗，也不會阻擋相機啟動！）
+        // 1. 藉由點擊手勢預先解鎖影片播放權限
         try {
           arVideo.muted = false;
           await arVideo.play();
           arVideo.pause();
           arVideo.currentTime = 0;
         } catch (videoErr) {
-          console.warn('影片預載警告 (不影響相機啟動):', videoErr);
+          console.warn('有聲預載受阻，改用靜音預載:', videoErr);
+          try {
+            arVideo.muted = true;
+            updateMuteUI();
+            await arVideo.play();
+            arVideo.pause();
+            arVideo.currentTime = 0;
+          } catch (e) {
+            console.warn('靜音預載失敗:', e);
+          }
         }
 
         // 2. 啟動 MindAR 與相機
         try {
-          // 確認 A-Frame 場景已完成載入
           if (!sceneEl.hasLoaded) {
             await new Promise(resolve => sceneEl.addEventListener('loaded', resolve, { once: true }));
           }
 
           const arSystem = sceneEl.systems['mindar-image-system'];
-          if (!arSystem) {
-            throw new Error('MindAR 系統尚未初始化完成，請重新整理網頁再試。');
-          }
-
           await arSystem.start();
 
-          // 成功啟動！切換畫面
           startScreen.classList.add('hidden');
           arUiLayer.classList.remove('hidden');
 
@@ -294,25 +314,8 @@
           console.error('AR 啟動失敗:', err);
           startArBtn.disabled = false;
           startArBtn.innerHTML = `<span>開啟相機開始掃描</span>`;
-          
-          if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
-            showError('您拒絕了相機權限。請點擊網址列左側的「設定圖示」開啟相機權限，並重新整理頁面。', err);
-          } else if (err && err.name === 'NotFoundError') {
-            showError('找不到可用的相機鏡頭，請確認手機相機功能正常。', err);
-          } else if (err && err.name === 'NotReadableError') {
-            showError('相機目前正被其他應用程式佔用中，請關閉其他相機 App 後再試。', err);
-          } else {
-            showError('無法啟動 AR 引擎，請確認 GitHub 專案內已正確上傳 targets.mind 檔案且檔名完全相符。', err);
-          }
+          showError('無法啟動相機或 AR 引擎，請確認已允許相機權限且 targets.mind 存在。', err);
         }
-      });
-
-      // 監聽 AR 引擎錯誤事件 (例如 targets.mind 404 找不到)
-      sceneEl.addEventListener('arError', (event) => {
-        console.error('MindAR 引擎錯誤:', event);
-        startArBtn.disabled = false;
-        startArBtn.innerHTML = `<span>開啟相機開始掃描</span>`;
-        showError('找不到 targets.mind 特徵檔案！請確認你已將 targets.mind 上傳至 GitHub 根目錄，且檔名小寫完全一致。', event.detail);
       });
 
       // 偵測到目標圖片
@@ -323,12 +326,17 @@
         statusText.textContent = '已鎖定目標！影片播放中';
         scanningReticle.classList.add('opacity-0');
 
+        // 確保材質更新並播放
+        const mesh = arVideoPlane.getObject3D('mesh');
+        if (mesh && mesh.material && mesh.material.map) {
+          mesh.material.map.needsUpdate = true;
+        }
+
         arVideo.play().catch(e => {
-          console.warn('自動播放受阻，切換為靜音播放:', e);
           arVideo.muted = true;
           updateMuteUI();
           arVideo.play().catch(err => {
-            statusText.textContent = '目標已鎖定，但找不到 video.mp4';
+            statusText.textContent = '影片格式不支援 (請轉為 H.264 MP4)';
           });
         });
       });
@@ -338,7 +346,7 @@
         isTargetFound = false;
         statusDot.classList.remove('bg-emerald-400');
         statusDot.classList.add('bg-amber-400', 'animate-pulse');
-        statusText.textContent = '影像已移開，請重新對準目標';
+        statusText.textContent = '影像已移開，請重新對準海報';
         scanningReticle.classList.remove('opacity-0');
         arVideo.pause();
       });
@@ -376,15 +384,3 @@
   </script>
 </body>
 </html>
-```
-
-### 📋 接下來請這樣做（2 分鐘排查）：
-
-1. **更新 `index.html`**：複製右側最新的 `index.html` 程式碼，覆蓋掉你 GitHub 裡的 `index.html` 並按 **Commit changes**。
-2. **檢查 GitHub 專案根目錄的 3 個檔案**：
-   打開你的 GitHub 專案頁面，確認檔案列表裡**同時有這 3 個檔案**，且大小寫一模一樣：
-   * `index.html`
-   * `targets.mind`
-   * `video.mp4`
-3. **手機測試**：等待約 1 分鐘後，用手機 Chrome 重新整理網頁（建議開啟「無痕分頁」避免舊快取），再按「開啟相機開始掃描」。
-   * 現在相機應該就能順利開啟了！如果還是有跳出視窗，視窗下方會顯示一行黃色的 **`技術細節: ...`**，把那行字告訴我，我就能立刻幫你解決！
